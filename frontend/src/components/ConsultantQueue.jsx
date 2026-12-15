@@ -8,7 +8,7 @@ export function ConsultantQueue({ onJoinSession }) {
   const [domains] = useState(["CAREER", "FINANCE", "PERSONAL"]);
 
   const refreshQueue = async () => {
-    const data = await apiClient.listEscalatedTickets();
+    const data = await apiClient.getEscalatedTickets();
     setTickets(data);
   };
 
@@ -20,8 +20,13 @@ export function ConsultantQueue({ onJoinSession }) {
 
   const handleAccept = async (ticket) => {
     await apiClient.acceptTicket(ticket.id, consultantId, domains);
-    const joinInfo = await apiClient.getJoinToken(ticket.id, consultantId, "Consultant");
-    onJoinSession({ ...joinInfo, role: "consultant", aiBrief: ticket.ai_summary });
+    const joinInfo = await apiClient.getJoinToken(ticket.id, consultantId, "Consultant", "consultant");
+    onJoinSession({
+      ...joinInfo,
+      ticketId: ticket.id,
+      role: "consultant",
+      aiBrief: ticket.ai_summary,
+    });
   };
 
   return (

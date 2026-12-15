@@ -11,11 +11,8 @@ export default function App() {
     return (
       <div style={{ padding: "20px" }}>
         <VideoRoom
-          serverUrl={activeSession.livekit_url}
-          token={activeSession.token}
-          role={activeSession.role}
-          aiBrief={activeSession.aiBrief}
-          onDisconnected={() => setActiveSession(null)}
+          session={activeSession}
+          onLeave={() => setActiveSession(null)}
         />
       </div>
     );

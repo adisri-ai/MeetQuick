@@ -1,56 +1,186 @@
-import { useEffect, useState } from "react";
+import { useState, useCallback } from "react";
 import {
   LiveKitRoom,
   VideoConference,
   useDataChannel,
 } from "@livekit/components-react";
 import "@livekit/components-styles";
+import { apiClient } from "../services/apiClient";
 
-function SessionStageBanner({ role, initialBrief }) {
-  const [stage, setStage] = useState(role === "consultant" ? "IN_CALL" : "AI_TRIAGE");
-  const [brief, setBrief] = useState(initialBrief || "");
+function SessionWorkspace({ session, stage, setStage, brief, setBrief }) {
+  const [notes, setNotes] = useState("");
+  const [escalating, setEscalating] = useState(false);
 
-  useDataChannel((msg) => {
-    try {
-      const payload = JSON.parse(new TextDecoder().decode(msg.payload));
-      if (payload.type === "ESCALATED") {
-        setStage("ESCALATED");
-        setBrief(payload.brief);
+  const onDataReceived = useCallback(
+    (msg) => {
+      try {
+        const decoded = JSON.parse(new TextDecoder().decode(msg.payload));
+        if (decoded.type === "ESCALATED") {
+          setStage("ESCALATED");
+          setBrief(decoded.brief || "");
+        } else if (decoded.type === "NOTES_SYNC") {
+          setNotes(decoded.text);
+        }
+      } catch {
+        // Ignore non-JSON packets
       }
-    } catch {
-      // Ignore non-JSON data messages
+    },
+    [setStage, setBrief]
+  );
+
+  const { send } = useDataChannel(onDataReceived);
+
+  const handleNotesChange = (e) => {
+    const updated = e.target.value;
+    setNotes(updated);
+    const payload = new TextEncoder().encode(
+      JSON.stringify({ type: "NOTES_SYNC", text: updated })
+    );
+    send(payload, { reliable: true });
+  };
+
+  const handleManualEscalate = async () => {
+    if (!session.ticketId) return;
+    setEscalating(true);
+    try {
+      const summary =
+        session.problemDescription ||
+        "Client requested direct human consultant handoff.";
+      await apiClient.escalateTicket(session.ticketId, summary);
+      setStage("ESCALATED");
+      setBrief(summary);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setEscalating(false);
     }
-  });
+  };
 
   return (
-    <div style={{ padding: "12px", background: "#1e293b", color: "#f8fafc", borderRadius: "8px", marginBottom: "12px" }}>
-      <strong>
-        {stage === "AI_TRIAGE" && "Stage 1: Live Voice AI Intake (Speak with our AI specialist)"}
-        {stage === "ESCALATED" && "Escalated: Connecting you to a live human consultant (Stay on the line)"}
-        {stage === "IN_CALL" && "Stage 2: Live Human Consultation"}
-      </strong>
-      {brief && (
-        <p style={{ marginTop: "8px", fontSize: "0.9rem", color: "#cbd5e1" }}>
-          <strong>AI Consultant Brief:</strong> {brief}
-        </p>
-      )}
+    <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "10px" }}>
+      <div
+        style={{
+          padding: "12px 16px",
+          borderRadius: "8px",
+          background: stage === "AI_TRIAGE" ? "#eef6ff" : "#ecfdf5",
+          border: "1px solid #cbd5e1",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "10px",
+        }}
+      >
+        <div>
+          <strong>
+            {stage === "AI_TRIAGE"
+              ? "Stage 1: AI Voice Triage Active"
+              : "Stage 2: Escalated — Human Consultant Live / Joining"}
+          </strong>
+          {brief && (
+            <p style={{ margin: "6px 0 0", fontSize: "0.9rem", color: "#334155" }}>
+              <strong>Handoff Brief:</strong> {brief}
+            </p>
+          )}
+        </div>
+
+        {session.role === "client" && stage === "AI_TRIAGE" && (
+          <button
+            onClick={handleManualEscalate}
+            disabled={escalating}
+            style={{
+              padding: "8px 14px",
+              borderRadius: "6px",
+              border: "none",
+              background: "#0f172a",
+              color: "#fff",
+              cursor: "pointer",
+              fontWeight: 600,
+            }}
+          >
+            {escalating ? "Requesting Expert..." : "Request Human Consultant Now"}
+          </button>
+        )}
+      </div>
+
+      {/* Real-Time Collaborative Notes over WebRTC RTCDataChannel */}
+      <div
+        style={{
+          padding: "10px 14px",
+          borderRadius: "8px",
+          background: "#f8fafc",
+          border: "1px solid #e2e8f0",
+        }}
+      >
+        <label
+          style={{
+            display: "block",
+            fontSize: "0.85rem",
+            fontWeight: 600,
+            marginBottom: "6px",
+            color: "#334155",
+          }}
+        >
+          Live Shared Session Notes & Action Items (Synced via WebRTC DataChannel)
+        </label>
+        <textarea
+          rows={3}
+          value={notes}
+          onChange={handleNotesChange}
+          placeholder="Type action items, links, or key takeaways here — syncs live with the other participant..."
+          style={{
+            width: "100%",
+            padding: "8px",
+            borderRadius: "6px",
+            border: "1px solid #cbd5e1",
+            fontFamily: "inherit",
+            boxSizing: "border-box",
+          }}
+        />
+      </div>
     </div>
   );
 }
 
-export function VideoRoom({ serverUrl, token, role, aiBrief, onDisconnected }) {
+export function VideoRoom({ session, onLeave }) {
+  const [stage, setStage] = useState(
+    session.role === "consultant" ? "ESCALATED" : "AI_TRIAGE"
+  );
+  const [brief, setBrief] = useState(session.aiBrief || "");
+
+  const handleDisconnect = async () => {
+    if (session.ticketId) {
+      try {
+        await apiClient.resolveTicket(session.ticketId);
+      } catch {
+        // Ignore if already resolved by the other participant
+      }
+    }
+    onLeave();
+  };
+
   return (
-    <div style={{ height: "80vh", width: "100%" }}>
+    <div style={{ height: "88vh", display: "flex", flexDirection: "column" }}>
       <LiveKitRoom
-        video={role === "consultant"}
+        serverUrl={session.livekit_url}
+        token={session.token}
+        connect={true}
         audio={true}
-        token={token}
-        serverUrl={serverUrl}
+        video={session.role === "consultant"}
+        onDisconnected={handleDisconnect}
         data-lk-theme="default"
-        onDisconnected={onDisconnected}
+        style={{ flex: 1, display: "flex", flexDirection: "column" }}
       >
-        <SessionStageBanner role={role} initialBrief={aiBrief} />
-        <VideoConference />
+        <SessionWorkspace
+          session={session}
+          stage={stage}
+          setStage={setStage}
+          brief={brief}
+          setBrief={setBrief}
+        />
+        <div style={{ flex: 1, minHeight: 0 }}>
+          <VideoConference />
+        </div>
       </LiveKitRoom>
     </div>
   );

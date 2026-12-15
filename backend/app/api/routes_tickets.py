@@ -91,3 +91,12 @@ async def list_escalated_tickets(
 ):
     tickets = await service.list_escalated_tickets()
     return [TicketResponse(**t.__dict__) for t in tickets]
+@router.post("/{ticket_id}/resolve", response_model=TicketResponse)
+async def resolve_ticket(
+    ticket_id: str,
+    service: TicketService = Depends(get_ticket_service),
+):
+    try:
+        return await service.resolve_ticket(ticket_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))

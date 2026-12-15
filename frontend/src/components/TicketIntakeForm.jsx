@@ -12,9 +12,15 @@ export function TicketIntakeForm({ onJoinSession }) {
     e.preventDefault();
     setLoading(true);
     try {
-      const ticket = await apiClient.createTicket({ clientId, category, description });
-      const joinInfo = await apiClient.getJoinToken(ticket.id, clientId, "Client");
-      onJoinSession({ ...joinInfo, role: "client", aiBrief: null });
+      const ticket = await apiClient.createTicket(clientId, category, description);
+      const joinInfo = await apiClient.getJoinToken(ticket.id, clientId, "Client", "client");
+      onJoinSession({
+        ...joinInfo,
+        ticketId: ticket.id,
+        problemDescription: description,
+        role: "client",
+        aiBrief: null,
+      });
     } finally {
       setLoading(false);
     }

@@ -83,3 +83,12 @@ class TicketService:
         if not ticket:
             raise TicketNotFoundError(f"Ticket {ticket_id} not found")
         return ticket
+    async def resolve_ticket(self, ticket_id: str) -> Ticket:
+        ticket = await self._repo.get_by_id(ticket_id)
+        if not ticket:
+            raise ValueError(f"Ticket {ticket_id} not found")
+
+        if ticket.status != TicketStatus.RESOLVED:
+            self._state_machine.transition(ticket, TicketStatus.RESOLVED)
+            await self._repo.save(ticket)
+        return ticket
