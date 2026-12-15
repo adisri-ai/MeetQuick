@@ -56,89 +56,58 @@ function SessionWorkspace({ session, stage, setStage, brief, setBrief }) {
     }
   };
 
+  const isTriage = stage === "AI_TRIAGE";
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "10px" }}>
-      <div
-        style={{
-          padding: "12px 16px",
-          borderRadius: "8px",
-          background: stage === "AI_TRIAGE" ? "#eef6ff" : "#ecfdf5",
-          border: "1px solid #cbd5e1",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "10px",
-        }}
-      >
+    <>
+      <div className={`stage-banner ${isTriage ? "ai" : "escalated"}`}>
         <div>
-          <strong>
-            {stage === "AI_TRIAGE"
-              ? "Stage 1: AI Voice Triage Active"
-              : "Stage 2: Escalated — Human Consultant Live / Joining"}
-          </strong>
+          <span className={`badge ${isTriage ? "badge-ai" : "badge-live"}`}>
+            <span className="pulse-dot" />
+            {isTriage
+              ? "Stage 1 • AI Voice Intake"
+              : "Stage 2 • Human Consultant Handoff"}
+          </span>
           {brief && (
-            <p style={{ margin: "6px 0 0", fontSize: "0.9rem", color: "#334155" }}>
+            <p style={{ margin: "8px 0 0", fontSize: "0.9rem", color: "var(--text-primary)" }}>
               <strong>Handoff Brief:</strong> {brief}
             </p>
           )}
         </div>
 
-        {session.role === "client" && stage === "AI_TRIAGE" && (
+        {session.role === "client" && isTriage && (
           <button
+            className="btn btn-dark"
             onClick={handleManualEscalate}
             disabled={escalating}
-            style={{
-              padding: "8px 14px",
-              borderRadius: "6px",
-              border: "none",
-              background: "#0f172a",
-              color: "#fff",
-              cursor: "pointer",
-              fontWeight: 600,
-            }}
           >
             {escalating ? "Requesting Expert..." : "Request Human Consultant Now"}
           </button>
         )}
       </div>
 
-      {/* Real-Time Collaborative Notes over WebRTC RTCDataChannel */}
-      <div
-        style={{
-          padding: "10px 14px",
-          borderRadius: "8px",
-          background: "#f8fafc",
-          border: "1px solid #e2e8f0",
-        }}
-      >
-        <label
-          style={{
-            display: "block",
-            fontSize: "0.85rem",
-            fontWeight: 600,
-            marginBottom: "6px",
-            color: "#334155",
-          }}
-        >
-          Live Shared Session Notes & Action Items (Synced via WebRTC DataChannel)
-        </label>
-        <textarea
-          rows={3}
-          value={notes}
-          onChange={handleNotesChange}
-          placeholder="Type action items, links, or key takeaways here — syncs live with the other participant..."
-          style={{
-            width: "100%",
-            padding: "8px",
-            borderRadius: "6px",
-            border: "1px solid #cbd5e1",
-            fontFamily: "inherit",
-            boxSizing: "border-box",
-          }}
-        />
+      <div className="room-grid">
+        <div className="video-stage">
+          <VideoConference />
+        </div>
+
+        <aside className="notes-panel">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <strong style={{ fontSize: "0.95rem" }}>Shared Session Notes</strong>
+            <span className="badge badge-domain">Live P2P Sync</span>
+          </div>
+          <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", margin: "4px 0 0" }}>
+            Synced instantaneously over WebRTC DataChannel.
+          </p>
+          <textarea
+            className="textarea-field"
+            value={notes}
+            onChange={handleNotesChange}
+            placeholder="Capture action items, links, and next steps together..."
+          />
+        </aside>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -160,28 +129,23 @@ export function VideoRoom({ session, onLeave }) {
   };
 
   return (
-    <div style={{ height: "88vh", display: "flex", flexDirection: "column" }}>
-      <LiveKitRoom
-        serverUrl={session.livekit_url}
-        token={session.token}
-        connect={true}
-        audio={true}
-        video={session.role === "consultant"}
-        onDisconnected={handleDisconnect}
-        data-lk-theme="default"
-        style={{ flex: 1, display: "flex", flexDirection: "column" }}
-      >
-        <SessionWorkspace
-          session={session}
-          stage={stage}
-          setStage={setStage}
-          brief={brief}
-          setBrief={setBrief}
-        />
-        <div style={{ flex: 1, minHeight: 0 }}>
-          <VideoConference />
-        </div>
-      </LiveKitRoom>
-    </div>
+    <LiveKitRoom
+      serverUrl={session.livekit_url}
+      token={session.token}
+      connect={true}
+      audio={true}
+      video={session.role === "consultant"}
+      onDisconnected={handleDisconnect}
+      data-lk-theme="default"
+      className="room-shell"
+    >
+      <SessionWorkspace
+        session={session}
+        stage={stage}
+        setStage={setStage}
+        brief={brief}
+        setBrief={setBrief}
+      />
+    </LiveKitRoom>
   );
 }

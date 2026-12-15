@@ -89,6 +89,6 @@ class TicketService:
             raise ValueError(f"Ticket {ticket_id} not found")
 
         if ticket.status != TicketStatus.RESOLVED:
-            self._state_machine.transition(ticket, TicketStatus.RESOLVED)
+            TicketStateMachine.transition(ticket, TicketStatus.RESOLVED)
             await self._repo.save(ticket)
         return ticket

@@ -1,4 +1,3 @@
-// frontend/src/components/ConsultantQueue.jsx
 import { useEffect, useState } from "react";
 import { apiClient } from "../services/apiClient";
 
@@ -6,6 +5,7 @@ export function ConsultantQueue({ onJoinSession }) {
   const [tickets, setTickets] = useState([]);
   const [consultantId] = useState("expert-01");
   const [domains] = useState(["CAREER", "FINANCE", "PERSONAL"]);
+  const [joiningId, setJoiningId] = useState(null);
 
   const refreshQueue = async () => {
     const data = await apiClient.getEscalatedTickets();
@@ -19,33 +19,98 @@ export function ConsultantQueue({ onJoinSession }) {
   }, []);
 
   const handleAccept = async (ticket) => {
-    await apiClient.acceptTicket(ticket.id, consultantId, domains);
-    const joinInfo = await apiClient.getJoinToken(ticket.id, consultantId, "Consultant", "consultant");
-    onJoinSession({
-      ...joinInfo,
-      ticketId: ticket.id,
-      role: "consultant",
-      aiBrief: ticket.ai_summary,
-    });
+    setJoiningId(ticket.id);
+    try {
+      await apiClient.acceptTicket(ticket.id, consultantId, domains);
+      const joinInfo = await apiClient.getJoinToken(
+        ticket.id,
+        consultantId,
+        "Consultant",
+        "consultant"
+      );
+      onJoinSession({
+        ...joinInfo,
+        ticketId: ticket.id,
+        role: "consultant",
+        aiBrief: ticket.ai_summary,
+      });
+    } finally {
+      setJoiningId(null);
+    }
   };
 
   return (
-    <div style={{ maxWidth: "600px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h2>Escalated Ticket Queue</h2>
-        <button onClick={refreshQueue}>Refresh</button>
+    <div className="card">
+      <div
+        className="card-header"
+        style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}
+      >
+        <div>
+          <h2>Escalated Client Queue</h2>
+          <p>
+            Signed in as <strong>{consultantId}</strong> • Qualified in{" "}
+            {domains.join(", ")}
+          </p>
+        </div>
+        <button className="btn btn-secondary" onClick={refreshQueue}>
+          ↻ Refresh Queue
+        </button>
       </div>
+
       {tickets.length === 0 ? (
-        <p>No escalated tickets waiting right now.</p>
+        <div className="empty-state">
+          <p style={{ fontWeight: 600, color: "var(--text-primary)", marginBottom: "4px" }}>
+            No clients waiting in queue
+          </p>
+          <p style={{ fontSize: "0.88rem", margin: 0 }}>
+            Live polling every 4 seconds for escalated AI intake sessions...
+          </p>
+        </div>
       ) : (
         tickets.map((t) => (
-          <div key={t.id} style={{ border: "1px solid #cbd5e1", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}>
-            <div><strong>Category:</strong> {t.category} | <strong>Client:</strong> {t.client_id}</div>
-            <p><strong>Initial Issue:</strong> {t.description}</p>
-            <p style={{ background: "#f1f5f9", padding: "8px", borderRadius: "4px" }}>
-              <strong>AI Triage Brief:</strong> {t.ai_summary}
+          <div key={t.id} className="ticket-item">
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "10px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <span className="badge badge-domain">{t.category}</span>
+                <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                  Client: <strong>{t.client_id}</strong>
+                </span>
+              </div>
+              <span className="badge badge-live">
+                <span className="pulse-dot" />
+                Ready for Handoff
+              </span>
+            </div>
+
+            <p style={{ margin: "0 0 8px", fontSize: "0.95rem" }}>
+              <strong>Client Request:</strong> {t.description}
             </p>
-            <button onClick={() => handleAccept(t)}>Accept & Hot-Swap Into Call</button>
+
+            <div className="brief-box">
+              <strong style={{ color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
+                AI Triage Summary Brief
+              </strong>
+              {t.ai_summary || "Client requested immediate consultation."}
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button
+                className="btn btn-primary"
+                onClick={() => handleAccept(t)}
+                disabled={joiningId === t.id}
+              >
+                {joiningId === t.id
+                  ? "Connecting to Room..."
+                  : "Accept & Hot-Swap Into Call →"}
+              </button>
+            </div>
           </div>
         ))
       )}
