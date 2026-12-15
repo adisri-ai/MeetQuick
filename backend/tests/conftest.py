@@ -1,13 +1,14 @@
 # backend/tests/conftest.py
 import pytest
 from httpx import ASGITransport, AsyncClient
-from app.api.dependencies import get_ticket_service
+from app.api.dependencies import get_ticket_service, get_user_repository
 from app.domain.entities import DomainCategory
 from app.domain.interfaces import IAgentDispatcher, IMediaProvider
 from app.infrastructure.matching_strategies import DomainFirstMatchingStrategy
 from app.infrastructure.memory_repo import InMemoryTicketRepository
 from app.main import app
 from app.services.ticket_service import TicketService
+from app.infrastructure.user_repo import InMemoryUserRepository
 
 
 class FakeMediaAdapter(IMediaProvider):
@@ -54,3 +55,9 @@ async def async_client(test_service: TicketService):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         yield client
     app.dependency_overrides.clear()
+@pytest.fixture(autouse=True)
+def reset_user_repo():
+    fresh_repo = InMemoryUserRepository()
+    app.dependency_overrides[get_user_repository] = lambda: fresh_repo
+    yield fresh_repo
+    app.dependency_overrides.pop(get_user_repository, None)

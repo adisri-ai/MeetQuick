@@ -1,7 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import Optional
-from app.domain.entities import DomainCategory, Ticket
-
+from app.domain.entities import DomainCategory, Ticket, User
 
 class ITicketRepository(ABC):
     @abstractmethod
@@ -41,3 +40,18 @@ class IMatchingStrategy(ABC):
     @abstractmethod
     def can_assign(self, ticket: Ticket, consultant_id: str, consultant_domains: list[str]) -> bool:
         pass
+class IUserRepository(ABC):
+    @abstractmethod
+    async def create(self, user: User) -> User: ...
+
+    @abstractmethod
+    async def get_by_id(self, user_id: str) -> Optional[User]: ...
+
+    @abstractmethod
+    async def get_by_username(self, username: str) -> Optional[User]: ...
+
+    @abstractmethod
+    async def get_by_email(self, email: str) -> Optional[User]: ...
+
+    @abstractmethod
+    async def update(self, user: User) -> User: ...

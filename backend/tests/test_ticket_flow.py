@@ -4,13 +4,43 @@ import pytest
 
 @pytest.mark.asyncio
 async def test_single_room_ai_to_human_hotswap(async_client, fake_dispatcher):
+    # 0. Register a USER ("alice") and a CONSULTANT ("bob_cfp")
+    user_reg = await async_client.post(
+        "/api/auth/register",
+        json={
+            "username": "alice",
+            "email": "alice@example.com",
+            "full_name": "Alice",
+            "password": "password123",
+            "role": "USER",
+        },
+    )
+    assert user_reg.status_code == 200
+    user_headers = {"Authorization": f"Bearer {user_reg.json()['access_token']}"}
+
+    expert_reg = await async_client.post(
+        "/api/auth/register",
+        json={
+            "username": "bob_cfp",
+            "email": "bob@example.com",
+            "full_name": "Bob CFP",
+            "password": "password123",
+            "role": "CONSULTANT",
+            "qualified_domains": ["FINANCE"],
+        },
+    )
+    assert expert_reg.status_code == 200
+    expert_headers = {"Authorization": f"Bearer {expert_reg.json()['access_token']}"}
+
     # 1. Client raises ticket -> SFU room created & AI agent dispatched immediately
     res = await async_client.post(
         "/api/tickets/",
-        json={"client_id": "client-1", "category": "FINANCE", "description": "Portfolio rebalancing help"},
+        headers=user_headers,
+        json={"category": "FINANCE", "description": "Portfolio rebalancing help"},
     )
     assert res.status_code == 201
     ticket = res.json()
+    assert ticket["client_id"] == "alice"
     assert ticket["status"] == "AI_TRIAGE"
     assert len(fake_dispatcher.dispatched) == 1
     assert fake_dispatcher.dispatched[0]["room_name"] == ticket["room_name"]
@@ -18,7 +48,7 @@ async def test_single_room_ai_to_human_hotswap(async_client, fake_dispatcher):
     # 2. Client joins SFU room immediately during AI_TRIAGE
     client_join = await async_client.get(
         f"/api/tickets/{ticket['id']}/join",
-        params={"user_id": "client-1", "display_name": "Alice"},
+        headers=user_headers,
     )
     assert client_join.status_code == 200
     client_room = client_join.json()["room_name"]
@@ -34,13 +64,15 @@ async def test_single_room_ai_to_human_hotswap(async_client, fake_dispatcher):
     # 4. Human consultant accepts & joins the EXACT SAME SFU room
     acc_res = await async_client.post(
         f"/api/tickets/{ticket['id']}/accept",
-        json={"consultant_id": "cfp-42", "consultant_domains": ["FINANCE"]},
+        headers=expert_headers,
     )
     assert acc_res.status_code == 200
     assert acc_res.json()["status"] == "IN_CALL"
+    assert acc_res.json()["assigned_consultant_id"] == "bob_cfp"
 
     expert_join = await async_client.get(
         f"/api/tickets/{ticket['id']}/join",
-        params={"user_id": "cfp-42", "display_name": "Bob CFP"},
+        headers=expert_headers,
     )
+    assert expert_join.status_code == 200
     assert expert_join.json()["room_name"] == client_room
