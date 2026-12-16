@@ -20,18 +20,19 @@ const CATEGORIES = [
   },
 ];
 
-export function TicketIntakeForm({ onJoinSession }) {
-  const [clientId, setClientId] = useState("client-101");
+export function TicketIntakeForm({ user, onJoinSession }) {
   const [category, setCategory] = useState("CAREER");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
     setLoading(true);
     try {
-      const ticket = await apiClient.createTicket(clientId, category, description);
-      const joinInfo = await apiClient.getJoinToken(ticket.id, clientId, "Client", "client");
+      const ticket = await apiClient.createTicket(category, description);
+      const joinInfo = await apiClient.getJoinToken(ticket.id);
       onJoinSession({
         ...joinInfo,
         ticketId: ticket.id,
@@ -39,6 +40,8 @@ export function TicketIntakeForm({ onJoinSession }) {
         role: "client",
         aiBrief: null,
       });
+    } catch (err) {
+      setError(err.message || "Failed to start consultation.");
     } finally {
       setLoading(false);
     }
@@ -49,10 +52,13 @@ export function TicketIntakeForm({ onJoinSession }) {
       <div className="card-header">
         <h2>Start an Instant Consultation</h2>
         <p>
-          Begin with our AI Voice Specialist to structure your problem, then seamlessly
-          hot-swap to a verified human expert in the same live room.
+          Signed in as <strong>@{user?.username}</strong>. Begin with our AI Voice
+          Specialist to structure your problem, then seamlessly hot-swap to a verified
+          human expert in the same live room.
         </p>
       </div>
+
+      {error && <div className="error-banner">{error}</div>}
 
       <form onSubmit={handleSubmit}>
         <div className="form-group">
@@ -70,20 +76,6 @@ export function TicketIntakeForm({ onJoinSession }) {
               </button>
             ))}
           </div>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label" htmlFor="client-id">
-            Client Identifier
-          </label>
-          <input
-            id="client-id"
-            className="input-field"
-            value={clientId}
-            onChange={(e) => setClientId(e.target.value)}
-            placeholder="e.g. client-101"
-            required
-          />
         </div>
 
         <div className="form-group">
