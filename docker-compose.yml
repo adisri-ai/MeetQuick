@@ -6,3 +6,12 @@ services:
       - "7880:7880"       # WebSocket Signaling & HTTP API
       - "7881:7881"       # WebRTC over TCP fallback
       - "7882:7882/udp"   # WebRTC Media (RTP/SRTP)
+  mongo:
+    image: mongo:7
+    container_name: meetquick-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+volumes:
+  mongo_data:

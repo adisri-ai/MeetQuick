@@ -29,12 +29,18 @@ async def create_ticket(
     current_user: User = Depends(require_role(UserRole.USER)),
     service: TicketService = Depends(get_ticket_service),
 ):
-    ticket = await service.create_and_start_triage(
-        client_id=current_user.username,
-        category=payload.category,
-        description=payload.description,
-    )
-    return TicketResponse(**ticket.__dict__)
+    try:
+        ticket = await service.create_and_start_triage(
+            client_id=current_user.username,
+            category=payload.category,
+            description=payload.description,
+        )
+        return TicketResponse(**ticket.__dict__)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"LiveKit media server unreachable on {settings.livekit_url}: {exc}",
+        )
 
 
 @router.post("/{ticket_id}/escalate", response_model=TicketResponse)
