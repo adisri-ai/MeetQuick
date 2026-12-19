@@ -1,28 +1,54 @@
 # backend/app/api/dependencies.py
 from functools import lru_cache
-from app.core.config import settings
-from app.infrastructure.agent_dispatcher import LiveKitAgentDispatcher
-from app.infrastructure.livekit_adapter import LiveKitMediaAdapter
-from app.infrastructure.matching_strategies import DomainFirstMatchingStrategy
-from app.infrastructure.memory_repo import InMemoryTicketRepository
-from app.services.ticket_service import TicketService
-from functools import lru_cache
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from motor.motor_asyncio import AsyncIOMotorClient
+
 from app.core.config import settings
 from app.core.security import decode_access_token
 from app.domain.entities import User, UserRole
 from app.domain.interfaces import IUserRepository
-from app.infrastructure.user_repo import InMemoryUserRepository, MongoUserRepository
+from app.domain.queue_interface import ITicketQueue
+from app.infrastructure.agent_dispatcher import LiveKitAgentDispatcher
+from app.infrastructure.livekit_adapter import LiveKitMediaAdapter
+from app.infrastructure.matching_strategies import DomainFirstMatchingStrategy
+from app.infrastructure.memory_repo import InMemoryTicketRepository
+from app.infrastructure.postgres_db import PostgresDatabase
+from app.infrastructure.postgres_repos import PostgresTicketRepository, PostgresUserRepository
+from app.infrastructure.redis_queue import InMemoryTicketQueue, RedisTicketQueue
+from app.infrastructure.user_repo import InMemoryUserRepository
 from app.services.auth_service import AuthService
+from app.services.ticket_service import TicketService
 
-@lru_cache
-def get_ticket_repository() -> InMemoryTicketRepository:
+bearer_scheme = HTTPBearer()
+
+
+@lru_cache()
+def get_postgres_db() -> PostgresDatabase:
+    return PostgresDatabase(settings.database_url)
+
+
+@lru_cache()
+def get_ticket_queue() -> ITicketQueue:
+    if settings.use_redis:
+        return RedisTicketQueue(settings.redis_url)
+    return InMemoryTicketQueue()
+
+
+@lru_cache()
+def get_user_repository() -> IUserRepository:
+    if settings.use_postgres:
+        return PostgresUserRepository(get_postgres_db())
+    return InMemoryUserRepository()
+
+
+@lru_cache()
+def get_ticket_repository():
+    if settings.use_postgres:
+        return PostgresTicketRepository(get_postgres_db())
     return InMemoryTicketRepository()
 
 
-@lru_cache
+@lru_cache()
 def get_media_provider() -> LiveKitMediaAdapter:
     return LiveKitMediaAdapter(
         url=settings.livekit_url,
@@ -31,7 +57,7 @@ def get_media_provider() -> LiveKitMediaAdapter:
     )
 
 
-@lru_cache
+@lru_cache()
 def get_agent_dispatcher() -> LiveKitAgentDispatcher:
     return LiveKitAgentDispatcher(
         url=settings.livekit_url,
@@ -46,18 +72,8 @@ def get_ticket_service() -> TicketService:
         media_provider=get_media_provider(),
         matching_strategy=DomainFirstMatchingStrategy(),
         agent_dispatcher=get_agent_dispatcher(),
+        queue=get_ticket_queue(),
     )
-
-bearer_scheme = HTTPBearer()
-
-
-@lru_cache()
-def get_user_repository() -> IUserRepository:
-    if settings.use_mongo:
-        client = AsyncIOMotorClient(settings.mongodb_url)
-        db = client[settings.mongodb_db_name]
-        return MongoUserRepository(db)
-    return InMemoryUserRepository()
 
 
 def get_auth_service(

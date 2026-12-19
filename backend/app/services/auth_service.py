@@ -2,6 +2,7 @@ import re
 from app.core.security import create_access_token, hash_password, verify_password
 from app.domain.entities import DomainCategory, User, UserRole
 from app.domain.interfaces import IUserRepository
+import uuid 
 
 USERNAME_REGEX = re.compile(r"^[a-z0-9_]{3,24}$")
 
@@ -41,6 +42,7 @@ class AuthService:
         )
 
         user = User(
+            id=str(uuid.uuid4()),
             username=normalized_username,
             email=email.lower().strip(),
             full_name=full_name.strip(),

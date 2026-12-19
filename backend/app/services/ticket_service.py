@@ -1,3 +1,4 @@
+import uuid
 from app.domain.entities import DomainCategory, Ticket, TicketStatus
 from app.domain.interfaces import (
     IAgentDispatcher,
@@ -32,7 +33,12 @@ class TicketService:
     async def create_and_start_triage(
         self, client_id: str, category: DomainCategory, description: str
     ) -> Ticket:
-        ticket = Ticket(client_id=client_id, category=category, description=description)
+        ticket = Ticket(
+            id=str(uuid.uuid4()),
+            client_id=client_id,
+            category=category,
+            description=description,
+        )
         room_name = f"consult-room-{ticket.id}"
 
         await self._media.create_room(room_name)

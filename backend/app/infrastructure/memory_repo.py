@@ -17,3 +17,17 @@ class InMemoryTicketRepository(ITicketRepository):
 
     async def list_escalated(self) -> list[Ticket]:
         return [t for t in self._store.values() if t.status == TicketStatus.ESCALATED]
+    async def atomic_accept(
+        self, ticket_id: str, consultant_id: str, expected_version: int
+    ) -> Optional[Ticket]:
+        ticket = self._store.get(ticket_id)
+        if (
+            not ticket
+            or ticket.status != TicketStatus.ESCALATED
+            or ticket.version != expected_version
+        ):
+            return None
+        ticket.status = TicketStatus.IN_CALL
+        ticket.assigned_consultant_id = consultant_id
+        ticket.version += 1
+        return ticket

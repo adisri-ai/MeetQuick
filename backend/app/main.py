@@ -4,16 +4,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import routes_auth, routes_tickets
 from app.api.dependencies import get_user_repository
 from app.infrastructure.user_repo import MongoUserRepository
-
+from app.core.config import Settings as settings 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    user_repo = get_user_repository()
-    if isinstance(user_repo, MongoUserRepository):
-        await user_repo.ensure_indexes()
+    if settings.use_postgres:
+        await get_postgres_db().init_schema()
     yield
-
-
 app = FastAPI(title="MeetQuick API", lifespan=lifespan)
 
 app.add_middleware(

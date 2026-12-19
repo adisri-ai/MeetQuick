@@ -20,8 +20,50 @@ export function ConsultantQueue({ user, onJoinSession, onViewProfile }) {
 
   useEffect(() => {
     refreshQueue();
-    const timer = setInterval(refreshQueue, 4000);
-    return () => clearInterval(timer);
+
+    const token = apiClient.getToken();
+    if (!token) return;
+
+    const controller = new AbortController();
+    fetch("http://localhost:8000/api/tickets/stream", {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok || !res.body) return;
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const chunks = buffer.split("\n\n");
+          buffer = chunks.pop() || "";
+
+          for (const chunk of chunks) {
+            if (!chunk.startsWith("data: ")) continue;
+            const msg = JSON.parse(chunk.slice(6));
+            if (msg.event === "ticket_added") {
+              setTickets((prev) =>
+                prev.some((t) => t.id === msg.ticket.id)
+                  ? prev
+                  : [msg.ticket, ...prev]
+              );
+            } else if (msg.event === "ticket_removed") {
+              setTickets((prev) =>
+                prev.filter((t) => t.id !== msg.ticket_id)
+              );
+            }
+          }
+        }
+      })
+      .catch(() => {
+        // Ignore abort errors on unmount
+      });
+
+    return () => controller.abort();
   }, []);
 
   const handleAccept = async (ticket) => {
@@ -76,7 +118,7 @@ export function ConsultantQueue({ user, onJoinSession, onViewProfile }) {
             No clients waiting in queue
           </p>
           <p style={{ fontSize: "0.88rem", margin: 0 }}>
-            Live polling every 4 seconds for escalated sessions matching your qualified domains...
+            waiting for escalated sessions matching your qualified domains...
           </p>
         </div>
       ) : (

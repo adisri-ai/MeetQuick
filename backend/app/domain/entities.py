@@ -1,17 +1,13 @@
+# backend/app/domain/entities.py (add/update Ticket dataclass)
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Optional
-import uuid
-from pydantic import BaseModel, Field
+from typing import List, Optional
 
 
-class TicketStatus(str, Enum):
-    OPEN = "OPEN"
-    AI_TRIAGE = "AI_TRIAGE"
-    ESCALATED = "ESCALATED"
-    IN_CALL = "IN_CALL"
-    RESOLVED = "RESOLVED"
+class UserRole(str, Enum):
+    USER = "USER"
+    CONSULTANT = "CONSULTANT"
 
 
 class DomainCategory(str, Enum):
@@ -20,29 +16,35 @@ class DomainCategory(str, Enum):
     PERSONAL = "PERSONAL"
 
 
+class TicketStatus(str, Enum):
+    AI_TRIAGE = "AI_TRIAGE"
+    ESCALATED = "ESCALATED"
+    IN_CALL = "IN_CALL"
+    RESOLVED = "RESOLVED"
+
+
 @dataclass
-class Ticket:
-    client_id: str
-    category: DomainCategory
-    description: str
-    id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    status: TicketStatus = TicketStatus.OPEN
-    ai_summary: Optional[str] = None
-    assigned_consultant_id: Optional[str] = None
-    room_name: Optional[str] = None
-    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-
-class UserRole(str, Enum):
-    USER = "USER"
-    CONSULTANT = "CONSULTANT"
-
-class User(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    username: str  # Stored lowercase, unique index
-    email: str     # Stored lowercase, unique index (private)
+class User:
+    id: str
+    username: str
+    email: str
     full_name: str
     hashed_password: str
     role: UserRole
+    qualified_domains: List[DomainCategory] = field(default_factory=list)
     bio: str = ""
-    # Consultant-specific settings (which ticket categories they accept)
-    qualified_domains: list[DomainCategory] = Field(default_factory=list)
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+@dataclass
+class Ticket:
+    id: str
+    client_id: str
+    category: DomainCategory
+    description: str
+    status: TicketStatus = TicketStatus.AI_TRIAGE
+    ai_summary: Optional[str] = None
+    assigned_consultant_id: Optional[str] = None
+    room_name: Optional[str] = None
+    version: int = 1
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))

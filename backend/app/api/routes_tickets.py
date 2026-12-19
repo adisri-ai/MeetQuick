@@ -19,7 +19,10 @@ from app.services.ticket_service import (
     TicketNotFoundError,
     TicketService,
 )
-
+import json
+from fastapi.responses import StreamingResponse
+from app.api.dependencies import get_ticket_queue
+from app.domain.queue_interface import ITicketQueue
 router = APIRouter(prefix="/api/tickets", tags=["Tickets"])
 
 
@@ -132,3 +135,20 @@ async def resolve_ticket(
         return TicketResponse(**ticket.__dict__)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+@router.get("/stream")
+async def stream_escalated_tickets(
+    current_user: User = Depends(require_role(UserRole.CONSULTANT)),
+    queue: ITicketQueue = Depends(get_ticket_queue),
+):
+    """SSE endpoint pushing real-time ticket_added and ticket_removed events."""
+    async def event_generator():
+        yield ": connected\n\n"
+        async for data in queue.subscribe_events(current_user.qualified_domains):
+            yield f"data: {data}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+    )

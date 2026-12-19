@@ -1,7 +1,9 @@
-# backend/tests/conftest.py
+# backend/tests/conftest.py\
 import pytest
 from httpx import ASGITransport, AsyncClient
-from app.api.dependencies import get_ticket_service, get_user_repository
+from app.core.config import settings
+settings.use_postgres = False
+settings.use_redis = False
 from app.domain.entities import DomainCategory
 from app.domain.interfaces import IAgentDispatcher, IMediaProvider
 from app.infrastructure.matching_strategies import DomainFirstMatchingStrategy
@@ -9,7 +11,8 @@ from app.infrastructure.memory_repo import InMemoryTicketRepository
 from app.main import app
 from app.services.ticket_service import TicketService
 from app.infrastructure.user_repo import InMemoryUserRepository
-
+from app.api.dependencies import get_ticket_queue, get_ticket_service, get_user_repository
+from app.infrastructure.redis_queue import InMemoryTicketQueue
 
 class FakeMediaAdapter(IMediaProvider):
     def __init__(self) -> None:
@@ -61,3 +64,11 @@ def reset_user_repo():
     app.dependency_overrides[get_user_repository] = lambda: fresh_repo
     yield fresh_repo
     app.dependency_overrides.pop(get_user_repository, None)
+@pytest.fixture
+def test_service(fake_dispatcher: FakeAgentDispatcher) -> TicketService:
+    return TicketService(
+        repo=InMemoryTicketRepository(),
+        media_provider=FakeMediaAdapter(),
+        matching_strategy=DomainFirstMatchingStrategy(),
+        agent_dispatcher=fake_dispatcher
+    )

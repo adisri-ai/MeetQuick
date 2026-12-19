@@ -1,4 +1,7 @@
+from dataclasses import asdict
+
 from fastapi import APIRouter, Depends, HTTPException, Query
+
 from app.api.auth_schemas import (
     AuthResponse,
     LoginRequest,
@@ -38,7 +41,7 @@ async def register(
             role=req.role,
             qualified_domains=req.qualified_domains,
         )
-        return AuthResponse(access_token=token, user=PrivateUserResponse(**user.model_dump()))
+        return AuthResponse(access_token=token, user=PrivateUserResponse(**asdict(user)))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -50,14 +53,14 @@ async def login(
 ):
     try:
         user, token = await auth_service.login(req.identifier, req.password)
-        return AuthResponse(access_token=token, user=PrivateUserResponse(**user.model_dump()))
+        return AuthResponse(access_token=token, user=PrivateUserResponse(**asdict(user)))
     except ValueError as e:
         raise HTTPException(status_code=401, detail=str(e))
 
 
 @router.get("/users/me", response_model=PrivateUserResponse)
 async def get_my_profile(current_user: User = Depends(get_current_user)):
-    return PrivateUserResponse(**current_user.model_dump())
+    return PrivateUserResponse(**asdict(current_user))
 
 
 @router.patch("/users/me/settings", response_model=PrivateUserResponse)
@@ -73,7 +76,7 @@ async def update_my_settings(
             bio=req.bio,
             qualified_domains=req.qualified_domains,
         )
-        return PrivateUserResponse(**updated.model_dump())
+        return PrivateUserResponse(**asdict(updated))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -86,4 +89,5 @@ async def get_public_profile(
     user = await repo.get_by_username(username)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    return PublicProfileResponse(**user.model_dump())
+
+    return PublicProfileResponse(**asdict(user))

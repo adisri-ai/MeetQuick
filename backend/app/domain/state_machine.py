@@ -1,4 +1,5 @@
-from app.domain.entities import Ticket, TicketStatus
+# backend/app/domain/state_machine.py
+from app.domain.entities import TicketStatus, Ticket
 
 
 class InvalidStateTransitionError(Exception):
@@ -6,19 +7,23 @@ class InvalidStateTransitionError(Exception):
 
 
 class TicketStateMachine:
-    _ALLOWED_TRANSITIONS: dict[TicketStatus, set[TicketStatus]] = {
-        TicketStatus.OPEN: {TicketStatus.AI_TRIAGE},
+    ALLOWED_TRANSITIONS = {
         TicketStatus.AI_TRIAGE: {TicketStatus.ESCALATED, TicketStatus.RESOLVED},
-        TicketStatus.ESCALATED: {TicketStatus.IN_CALL},
+        TicketStatus.ESCALATED: {TicketStatus.IN_CALL, TicketStatus.RESOLVED},
         TicketStatus.IN_CALL: {TicketStatus.RESOLVED},
         TicketStatus.RESOLVED: set(),
     }
 
     @classmethod
-    def transition(cls, ticket: Ticket, target_status: TicketStatus) -> None:
-        allowed = cls._ALLOWED_TRANSITIONS.get(ticket.status, set())
-        if target_status not in allowed:
+    def validate_transition(cls, current: TicketStatus, target: TicketStatus) -> None:
+        if target not in cls.ALLOWED_TRANSITIONS.get(current, set()):
             raise InvalidStateTransitionError(
-                f"Cannot transition ticket {ticket.id} from {ticket.status} to {target_status}"
+                f"Cannot transition ticket from {current.value} to {target.value}"
             )
-        ticket.status = target_status
+    @classmethod
+    def transition(cls, ticket: Ticket, target: TicketStatus) -> Ticket:
+        if ticket.status == target:
+            return ticket
+        cls.validate_transition(ticket.status, target)
+        ticket.status = target
+        return ticket
